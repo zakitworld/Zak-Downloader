@@ -1,0 +1,113 @@
+<Window
+    x:Class="DownloadManager.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Zak Downloader">
+    <NavigationView x:Name="Root" IsBackButtonVisible="Collapsed" IsSettingsVisible="False"
+                    OpenPaneLength="216" SelectionChanged="NavigationChanged">
+        <NavigationView.PaneHeader>
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0">
+                <FontIcon Glyph="&#xE896;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <TextBlock Text="Zak Downloader" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
+        </NavigationView.PaneHeader>
+        <NavigationView.MenuItems>
+            <NavigationViewItem x:Name="AllDownloads" Content="All Downloads" Tag="All Downloads" Icon="Download" />
+            <NavigationViewItem Content="Downloading" Tag="Downloading" Icon="Sync" />
+            <NavigationViewItem Content="Completed" Tag="Completed" Icon="Accept" />
+            <NavigationViewItem Content="Paused" Tag="Paused" Icon="Pause" />
+            <NavigationViewItem Content="Categories" Tag="Categories" Icon="Folder">
+                <NavigationViewItem.MenuItems>
+                    <NavigationViewItem Content="Compressed" Tag="Compressed" />
+                    <NavigationViewItem Content="Documents" Tag="Documents" />
+                    <NavigationViewItem Content="Music" Tag="Music" />
+                    <NavigationViewItem Content="Video" Tag="Video" />
+                    <NavigationViewItem Content="Programs" Tag="Programs" />
+                </NavigationViewItem.MenuItems>
+            </NavigationViewItem>
+        </NavigationView.MenuItems>
+        <Grid Padding="24,16,24,24" RowSpacing="12" RowDefinitions="Auto,Auto,Auto,*">
+            <TextBlock Text="{Binding Filter}" Style="{ThemeResource TitleTextBlockStyle}" />
+            <CommandBar Grid.Row="1" HorizontalAlignment="Stretch" DefaultLabelPosition="Right"
+                        Background="Transparent">
+                <AppBarButton Icon="Add" Label="Add URL" Click="AddClicked" />
+                <AppBarSeparator />
+                <AppBarButton Icon="Play" Label="Resume" Command="{Binding ResumeCommand}" />
+                <AppBarButton Icon="Pause" Label="Pause" Command="{Binding PauseCommand}" />
+                <AppBarButton Icon="Stop" Label="Pause All" Command="{Binding PauseAllCommand}" />
+                <AppBarButton Icon="Delete" Label="Delete" Click="DeleteClicked" />
+                <AppBarButton Icon="Setting" Label="Settings" Click="SettingsClicked" />
+            </CommandBar>
+            <InfoBar x:Name="Notice" Grid.Row="2" Severity="Error" />
+            <Border Grid.Row="3" BorderThickness="1" CornerRadius="10"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                <Grid>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled"
+                                  VerticalScrollBarVisibility="Disabled">
+                        <Grid MinWidth="780" RowDefinitions="Auto,*">
+                            <Grid Padding="16,12,16,12" ColumnSpacing="12"
+                                  ColumnDefinitions="2*,80,88,*,84,76,134">
+                                <Grid.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="FontSize" Value="12" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                        <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </Style>
+                                </Grid.Resources>
+                                <TextBlock Text="File name" />
+                                <TextBlock Grid.Column="1" Text="Size" />
+                                <TextBlock Grid.Column="2" Text="Status" />
+                                <TextBlock Grid.Column="3" Text="Progress" />
+                                <TextBlock Grid.Column="4" Text="Transfer rate" />
+                                <TextBlock Grid.Column="5" Text="Time left" />
+                                <TextBlock Grid.Column="6" Text="Last try" />
+                            </Grid>
+                            <ListView x:Name="DownloadList" Grid.Row="1" Padding="0"
+                                      ItemsSource="{Binding VisibleDownloads}"
+                                      SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                      DoubleTapped="DownloadDoubleTapped"
+                                      ScrollViewer.HorizontalScrollMode="Disabled">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="16,9" />
+                                        <Setter Property="Margin" Value="0" />
+                                        <Setter Property="MinHeight" Value="54" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnSpacing="12" ColumnDefinitions="2*,80,88,*,84,76,134">
+                                            <Grid ColumnDefinitions="20,*" ColumnSpacing="9" VerticalAlignment="Center">
+                                                <FontIcon Glyph="{Binding Glyph}" FontSize="16"
+                                                          Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding FileName}" TextTrimming="CharacterEllipsis"
+                                                           ToolTipService.ToolTip="{Binding FilePath}" />
+                                            </Grid>
+                                            <TextBlock Grid.Column="1" Text="{Binding Size}" VerticalAlignment="Center" FontSize="12" />
+                                            <TextBlock Grid.Column="2" Text="{Binding StatusText}" VerticalAlignment="Center" FontSize="12"
+                                                       ToolTipService.ToolTip="{Binding Error}" />
+                                            <StackPanel Grid.Column="3" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ProgressText}" FontSize="11" />
+                                                <ProgressBar Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="4" Text="{Binding TransferRate}" VerticalAlignment="Center" FontSize="12" />
+                                            <TextBlock Grid.Column="5" Text="{Binding TimeLeft}" VerticalAlignment="Center" FontSize="12" />
+                                            <TextBlock Grid.Column="6" Text="{Binding LastTry}" VerticalAlignment="Center" FontSize="12" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Grid>
+                    </ScrollViewer>
+                    <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+                        <FontIcon Glyph="&#xE896;" FontSize="28" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="No downloads in this view" HorizontalAlignment="Center" />
+                        <Button Content="Add URL" HorizontalAlignment="Center" Click="AddClicked" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </NavigationView>
+</Window>

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Zak Downloader",
+  "version": "1.0.0",
+  "description": "Send downloads and detected media to Zak Downloader on Windows.",
+  "permissions": ["downloads", "cookies", "nativeMessaging", "storage", "tabs", "webRequest"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html" },
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }]
+}

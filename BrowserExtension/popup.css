@@ -1,0 +1,20 @@
+:root { color-scheme: light dark; font: 13px system-ui, sans-serif; }
+body { margin: 0; padding: 16px; width: 330px; }
+header, .switch, li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+h1 { font-size: 17px; margin: 0; }
+h2 { font-size: 14px; margin: 16px 0 8px; }
+.settings { border-block: 1px solid color-mix(in srgb, CanvasText 17%, Canvas); margin-top: 12px; padding: 12px 0; }
+.switch { margin-bottom: 10px; }
+input[type="checkbox"] { accent-color: #3974d5; }
+input[type="text"] { box-sizing: border-box; width: 100%; margin-top: 4px; padding: 6px 8px; border: 1px solid GrayText; border-radius: 5px; }
+ul { margin: 0; padding: 0; max-height: 230px; overflow-y: auto; }
+li { padding: 5px 0; }
+li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button { border: 1px solid GrayText; border-radius: 6px; padding: 4px 8px; white-space: nowrap; cursor: pointer; }
+#status { font-size: 11px; color: GrayText; white-space: nowrap; }
+#status[data-connected="true"] { color: light-dark(#176737, #80d8a6); }
+#feedback { margin-bottom: 0; }
+
+.media-group { display: block; }
+.media-group h3 { margin: 4px 0; font-size: 12px; overflow-wrap: anywhere; }
+.media-group ul { max-height: none; overflow: visible; padding-inline-start: 6px; }

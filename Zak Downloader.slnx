@@ -1,0 +1,24 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+    <Platform Name="ARM64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Project Path="DownloadManager.Core/DownloadManager.Core.csproj" />
+  <Project Path="DownloadManager.App/DownloadManager.App.csproj">
+    <Platform Solution="*|ARM64" Project="ARM64" />
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|x86" Project="x86" />
+    <Deploy />
+  </Project>
+  <Project Path="DownloadManager.NativeHost/DownloadManager.NativeHost.csproj" />
+  <Folder Name="/BrowserExtension/">
+    <File Path="BrowserExtension/manifest.json" />
+    <File Path="BrowserExtension/background.js" />
+    <File Path="BrowserExtension/content.js" />
+    <File Path="BrowserExtension/popup.html" />
+    <File Path="BrowserExtension/popup.css" />
+    <File Path="BrowserExtension/popup.js" />
+    <File Path="BrowserExtension/README.md" />
+  </Folder>
+</Solution>

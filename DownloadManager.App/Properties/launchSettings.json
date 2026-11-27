@@ -1,0 +1,7 @@
+{
+  "profiles": {
+    "Zak Downloader (Package)": {
+      "commandName": "MsixPackage"
+    }
+  }
+}
