@@ -5,12 +5,16 @@
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
-  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10" IgnorableNamespaces="uap uap10 rescap virtualization">
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+  IgnorableNamespaces="uap uap10 rescap virtualization desktop com">
 
   <Identity
     Name="f360ea64-9d2c-46d7-b9df-2441a3f6db40"
     Publisher="CN=abdul-razak"
-    Version="1.2.0.0" />
+    Version="1.2.3.0" />
 
   <mp:PhoneIdentity PhoneProductId="f360ea64-9d2c-46d7-b9df-2441a3f6db40" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -24,6 +28,7 @@
     <virtualization:FileSystemWriteVirtualization>
       <virtualization:ExcludedDirectories>
         <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\WinUIDownloadManager</virtualization:ExcludedDirectory>
+        <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\ZakDownloader\Tools</virtualization:ExcludedDirectory>
       </virtualization:ExcludedDirectories>
     </virtualization:FileSystemWriteVirtualization>
     <virtualization:RegistryWriteVirtualization>
@@ -56,6 +61,19 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
         <uap:SplashScreen Image="Assets\SplashScreen.png" />
       </uap:VisualElements>
+      <Extensions>
+        <desktop:Extension Category="windows.toastNotificationActivation">
+          <desktop:ToastNotificationActivation ToastActivatorCLSID="40ce549b-219c-46b5-ab29-fdc3de03fd84" />
+        </desktop:Extension>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="DownloadManager.App.exe" DisplayName="Zak Downloader"
+                           Arguments="----AppNotificationActivated:">
+              <com:Class Id="40ce549b-219c-46b5-ab29-fdc3de03fd84" />
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
     </Application>
   </Applications>
 

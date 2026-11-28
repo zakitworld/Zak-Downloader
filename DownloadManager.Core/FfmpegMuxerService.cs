@@ -7,26 +7,7 @@ internal sealed class FfmpegMuxerService
 {
     public string? ConfiguredPath { get; set; }
 
-    public string FindExecutable()
-    {
-        if (!string.IsNullOrWhiteSpace(ConfiguredPath))
-        {
-            var path = Path.GetFullPath(ConfiguredPath.Trim().Trim('"'));
-            if (File.Exists(path)) return path;
-            throw new FileNotFoundException("The configured FFmpeg executable could not be found.");
-        }
-
-        var bundled = Path.Combine(AppContext.BaseDirectory, "Assets", "Tools", "ffmpeg.exe");
-        if (File.Exists(bundled)) return bundled;
-        var name = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-        {
-            if (!Path.IsPathFullyQualified(directory.Trim('"'))) continue;
-            var path = Path.Combine(directory.Trim('"'), name);
-            if (File.Exists(path)) return path;
-        }
-        throw new FileNotFoundException("FFmpeg was not found. Set its executable path in Settings or install it on PATH.");
-    }
+    public string FindExecutable() => ToolManagerService.Shared.FindExecutable(MediaTool.Ffmpeg, ConfiguredPath);
 
     public async Task RemuxAsync(string executable, string primary, string? audio, string output,
         double duration, Action<double> report, CancellationToken token)

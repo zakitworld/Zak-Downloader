@@ -7,12 +7,13 @@ using System.Text.Json;
 
 namespace DownloadManager.Core;
 
-internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, FfmpegMuxerService muxer)
+internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, FfmpegMuxerService muxer,
+    SafePathValidator? outputPaths = null)
 {
-    private sealed record WorkPart(int Index, MediaPart Part, string Path);
+    private sealed record WorkPart(int Index, MediaPart Part, string Path, Uri ManifestUrl);
 
     public static string Workspace(Guid id) =>
-        Path.Combine(Path.GetTempPath(), "WinUIDownloadManager", id.ToString("D"));
+        new SafePathValidator().DirectoryPath(Path.Combine(Path.GetTempPath(), "WinUIDownloadManager", id.ToString("D")));
 
     public static void Cleanup(Guid id)
     {
@@ -27,14 +28,15 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         return text.TrimStart('\uFEFF', '\r', '\n', ' ', '\t').StartsWith("#EXTM3U", StringComparison.Ordinal)
             ? HlsManifest.Parse(basis, text, async (playlist, cancellation) =>
             {
-                var (resolved, body) = await ReadManifestAsync(url, playlist, headers, cancellation).ConfigureAwait(false);
+                var scoped = HttpDownloadSource.SameOrigin(url, basis) ? headers : HttpDownloadSource.PublicHeaders(headers);
+                var (resolved, body) = await ReadManifestAsync(basis, playlist, scoped, cancellation).ConfigureAwait(false);
                 return HlsManifest.ParseMedia(resolved, body);
             })
             : DashManifest.Parse(basis, text);
     }
 
     public async Task<DownloadState> RunAsync(DownloadState state, DownloadHeaders? headers, TokenBucket global,
-        Action<DownloadState> checkpoint, Action<DownloadProgress> report, CancellationToken token)
+        Func<DownloadState, bool, Task> checkpoint, Action<DownloadProgress> report, CancellationToken token)
     {
         var executable = muxer.FindExecutable();
         var choices = await InspectAsync(state.Url, headers, token).ConfigureAwait(false);
@@ -50,7 +52,7 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         if (state.Adaptive?.ManifestHash != identity)
         {
             state = state with { Adaptive = new AdaptiveCheckpoint(identity, 0, 0, []), Size = null, Segments = [] };
-            checkpoint(state);
+            await checkpoint(state, true).ConfigureAwait(false);
             Cleanup(state.Id);
         }
         Directory.CreateDirectory(workspace);
@@ -77,7 +79,7 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         }
 
         var initial = Snapshot(DownloadStatus.Downloading);
-        checkpoint(initial);
+        await checkpoint(initial, true).ConfigureAwait(false);
         using var workers = new SemaphoreSlim(state.SegmentCount);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         var local = new TokenBucket { Rate = state.BytesPerSecond };
@@ -106,7 +108,7 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
                 lastBytes = bytes;
                 if (Stopwatch.GetElapsedTime(lastSave, now) >= TimeSpan.FromSeconds(2))
                 {
-                    checkpoint(snapshot);
+                    await checkpoint(snapshot, false).ConfigureAwait(false);
                     lastSave = now;
                 }
                 report(new DownloadProgress(snapshot, speed));
@@ -118,7 +120,7 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
             stop.Cancel();
             try { await transfer.ConfigureAwait(false); }
             catch (Exception) { /* Checkpoint completed files after all workers stop. */ }
-            checkpoint(Snapshot(DownloadStatus.Downloading));
+            await checkpoint(Snapshot(DownloadStatus.Downloading), true).ConfigureAwait(false);
             throw;
         }
         finally
@@ -129,10 +131,11 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         }
 
         var merging = Snapshot(DownloadStatus.Merging);
-        checkpoint(merging);
+        await checkpoint(merging, true).ConfigureAwait(false);
         report(new DownloadProgress(merging, PhasePercent: 0));
         var input = await AssembleAsync(primary, "primary", token).ConfigureAwait(false);
         var secondary = audio.Length > 0 ? await AssembleAsync(audio, "audio", token).ConfigureAwait(false) : null;
+        (outputPaths ?? new SafePathValidator()).ValidateStored(state);
         try
         {
             await muxer.RemuxAsync(executable, input, secondary, state.PartialPath, plan.Primary.Duration,
@@ -149,8 +152,10 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         {
             var folder = Path.Combine(workspace, role);
             Directory.CreateDirectory(folder);
+            folder = new SafePathValidator().DirectoryPath(folder);
             return track.Parts.Select((part, index) => new WorkPart(offset + index, part,
-                Path.Combine(folder, $"seg_{index + 1:D5}.{part.Extension}"))).ToArray();
+                SafePathValidator.DestinationInDirectory(folder, $"seg_{index + 1:D5}.{part.Extension}"),
+                track.ManifestUrl ?? state.Url)).ToArray();
         }
 
         async Task WorkerAsync()
@@ -163,12 +168,17 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
                 {
                     stop.Token.ThrowIfCancellationRequested();
                     var item = pending[i];
+                    var scopedHeaders = HttpDownloadSource.SameOrigin(state.Url, item.ManifestUrl)
+                        ? headers : HttpDownloadSource.PublicHeaders(headers);
                     var key = item.Part.Key is { } descriptor
                         ? await keys.GetOrAdd(descriptor, value => new Lazy<Task<byte[]>>(
-                            () => ReadKeyAsync(state.Url, value.Url, headers, stop.Token))).Value.ConfigureAwait(false)
+                            () => ReadKeyWithRetryAsync(item.ManifestUrl, value.Url, scopedHeaders, stop.Token))).Value.ConfigureAwait(false)
                         : null;
-                    completed[item.Index] = await DownloadPartAsync(state.Url, item, headers, key, global, local,
-                        count => Interlocked.Add(ref transferred, count), stop.Token).ConfigureAwait(false);
+                    await HttpDownloadSource.RetrySegmentAsync(async () =>
+                    {
+                        completed[item.Index] = await DownloadPartAsync(item.ManifestUrl, item, scopedHeaders, key, global, local,
+                            count => Interlocked.Add(ref transferred, count), stop.Token).ConfigureAwait(false);
+                    }, stop.Token).ConfigureAwait(false);
                 }
             }
             catch
@@ -182,11 +192,13 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         async Task<string> AssembleAsync(WorkPart[] parts, string name, CancellationToken cancellation)
         {
             var extension = parts[0].Part.Extension;
-            var path = Path.Combine(workspace, name + "." + (extension == "m4s" ? "mp4" : extension));
+            var path = new SafePathValidator().Destination(workspace, name + "." + (extension == "m4s" ? "mp4" : extension));
+            SafePathValidator.ValidateFile(path);
             await using var output = File.Create(path);
             foreach (var part in parts)
             {
                 cancellation.ThrowIfCancellationRequested();
+                SafePathValidator.ValidateFile(part.Path);
                 await using var input = File.OpenRead(part.Path);
                 await input.CopyToAsync(output, cancellation).ConfigureAwait(false);
             }
@@ -203,7 +215,8 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         var buffer = new char[8192];
         var body = new System.Text.StringBuilder();
         int count;
-        while ((count = await reader.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false)) != 0)
+        while ((count = await source.ReadBodyAsync(cancellation => reader.ReadAsync(buffer.AsMemory(), cancellation),
+            token).ConfigureAwait(false)) != 0)
         {
             if (body.Length + count > 8 * 1024 * 1024)
                 throw new InvalidDataException("The stream manifest exceeds the size limit.");
@@ -217,19 +230,36 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         using var response = await GetAsync(origin, url, null, headers, token).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         var data = new byte[17];
-        var count = await stream.ReadAtLeastAsync(data, data.Length, false, token).ConfigureAwait(false);
         try
         {
+            var count = 0;
+            while (count < data.Length)
+            {
+                var read = await source.ReadBodyAsync(stream, data.AsMemory(count), token).ConfigureAwait(false);
+                if (read == 0) break;
+                count += read;
+            }
             if (count != 16) throw new InvalidDataException("An HLS AES-128 key must contain exactly 16 bytes.");
             return data[..16];
         }
         finally { CryptographicOperations.ZeroMemory(data); }
     }
 
+    private async Task<byte[]> ReadKeyWithRetryAsync(Uri origin, Uri url, DownloadHeaders? headers, CancellationToken token)
+    {
+        byte[] result = [];
+        await HttpDownloadSource.RetrySegmentAsync(async () =>
+            result = await ReadKeyAsync(origin, url, headers, token).ConfigureAwait(false), token).ConfigureAwait(false);
+        return result;
+    }
+
     private async Task<long> DownloadPartAsync(Uri origin, WorkPart item, DownloadHeaders? headers, byte[]? key,
         TokenBucket global, TokenBucket local, Action<int> progress, CancellationToken token)
     {
         var partial = item.Path + ".part";
+        new SafePathValidator().DirectoryPath(Path.GetDirectoryName(item.Path)!);
+        SafePathValidator.ValidateFile(item.Path);
+        SafePathValidator.ValidateFile(partial);
         using var response = await GetAsync(origin, item.Part.Url, item.Part.Range, headers, token).ConfigureAwait(false);
         await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using var aes = key is null ? null : Aes.Create();
@@ -251,7 +281,7 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
                     if (localRate > 0)
                         rate = rate == 0 ? localRate : Math.Min(rate, localRate);
                     var requested = rate > 0 ? (int)Math.Min(buffer.Length, Math.Max(1, rate / 8)) : buffer.Length;
-                    var count = await input.ReadAsync(buffer.AsMemory(0, requested), token).ConfigureAwait(false);
+                    var count = await source.ReadBodyAsync(input, buffer.AsMemory(0, requested), token).ConfigureAwait(false);
                     if (count == 0)
                         break;
                     await local.WaitAsync(count, token).ConfigureAwait(false);
@@ -263,7 +293,7 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
                 if (length == 0 || (key is null &&
                     (item.Part.Range is { } range ? range.End - range.Start + 1 : response.Content.Headers.ContentLength)
                     is { } expected && length != expected))
-                    throw new IOException("An adaptive media segment was incomplete.");
+                    throw new TransientBodyException("An adaptive media segment was incomplete.");
                 output.Flush(flushToDisk: true);
             }
             token.ThrowIfCancellationRequested();
@@ -277,7 +307,7 @@ internal sealed class AdaptiveStreamDownloadEngine(HttpDownloadSource source, Ff
         }
     }
 
-    private async Task<HttpResponseMessage> GetAsync(Uri origin, Uri url, MediaRange? range, DownloadHeaders? headers,
+    internal async Task<HttpResponseMessage> GetAsync(Uri origin, Uri url, MediaRange? range, DownloadHeaders? headers,
         CancellationToken token)
     {
         var requestHeaders = HttpDownloadSource.SameOrigin(origin, url) ? headers : HttpDownloadSource.PublicHeaders(headers);

@@ -145,7 +145,7 @@ internal static class HlsManifest
 
         if (previousMedia is null || nextDuration is not null)
             throw new InvalidDataException("The HLS playlist has missing media segments.");
-        return new MediaTrack(parts.ToArray(), duration);
+        return new MediaTrack(parts.ToArray(), duration, basis);
     }
 
     private static string[] Lines(string text)

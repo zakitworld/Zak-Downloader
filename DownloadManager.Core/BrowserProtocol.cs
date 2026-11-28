@@ -4,9 +4,19 @@ using System.Text.Json;
 namespace DownloadManager.Core;
 
 public sealed record BrowserMessage(string Action, string? Url = null, string? FileName = null,
-    string? Referer = null, string? UserAgent = null, string? Cookies = null, string? Authorization = null, string? Origin = null, bool Adaptive = false);
+    string? Referer = null, string? UserAgent = null, string? Cookies = null, string? Authorization = null, string? Origin = null,
+    bool Adaptive = false, string? RequestId = null, bool IsAutomaticTakeover = false, DateTimeOffset? ExpiresUtc = null,
+    long? TotalBytes = null, bool MediaPage = false);
 
-public sealed record BrowserReply(bool Ok, string? Error = null);
+public sealed record BrowserReply(bool Ok, string? Error = null, string? Status = null, Guid? DownloadId = null,
+    string? DiagnosticCode = null);
+
+public enum IpcDiagnostic { Busy, AccessDenied, Unavailable, Malformed }
+
+public enum TakeoverStatus { PendingProposal, Accepted, Rejected }
+
+public sealed record TakeoverRequest(string RequestId, TakeoverStatus Status, Guid? DownloadId,
+    DateTimeOffset CreatedUtc, DateTimeOffset ExpiresUtc);
 
 public static class BrowserProtocol
 {

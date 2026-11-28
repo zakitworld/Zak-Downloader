@@ -1,7 +1,7 @@
 :root { color-scheme: light dark; font: 13px system-ui, sans-serif; }
 body { margin: 0; padding: 16px; width: 330px; }
 header, .switch, li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-h1 { font-size: 17px; margin: 0; }
+h1 { display: flex; align-items: center; gap: 7px; font-size: 17px; margin: 0; }
 h2 { font-size: 14px; margin: 16px 0 8px; }
 .settings { border-block: 1px solid color-mix(in srgb, CanvasText 17%, Canvas); margin-top: 12px; padding: 12px 0; }
 .switch { margin-bottom: 10px; }

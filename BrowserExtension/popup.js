@@ -3,6 +3,7 @@ const extensions = document.querySelector("#extensions");
 const status = document.querySelector("#status");
 const media = document.querySelector("#media");
 const feedback = document.querySelector("#feedback");
+const sendPage = document.querySelector("#send-page");
 
 async function send(message) {
   try { return await chrome.runtime.sendMessage(message); }
@@ -19,6 +20,17 @@ async function initialize() {
   extensions.addEventListener("change", () => chrome.storage.local.set({ extensions: extensions.value }));
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  sendPage.disabled = !tab?.id || tab.incognito || !/^https?:/i.test(tab.url || "");
+  sendPage.addEventListener("click", async () => {
+    sendPage.disabled = true;
+    try {
+      const reply = await send({ action: "sendPage", tabId: tab.id });
+      feedback.textContent = reply?.ok ? "Saved in Zak Downloader."
+        : reply?.status === "PendingProposal" ? "Choose a media format in Zak Downloader."
+        : reply?.status === "Rejected" ? "Media request declined." : reply?.error || "Could not send this page.";
+      feedback.hidden = false;
+    } finally { sendPage.disabled = false; }
+  });
   const [connection, items] = await Promise.all([
     send({ action: "ping" }),
     send({ action: "mediaList", tabId: tab?.id })
@@ -55,7 +67,10 @@ async function initialize() {
     button.addEventListener("click", async () => {
       button.disabled = true;
       const reply = await send({ action: "saveMedia", tabId: tab.id, id: item.id });
-      feedback.textContent = reply?.ok ? "Sent to Zak Downloader." : reply?.error || "Could not send this media.";
+      feedback.textContent = reply?.ok ? "Saved in Zak Downloader."
+        : reply?.status === "PendingProposal" ? "Finish adding the download in Zak Downloader."
+        : reply?.status === "Rejected" ? "Download request declined."
+        : reply?.error || "Could not send this media.";
       feedback.hidden = false;
       button.disabled = false;
     });

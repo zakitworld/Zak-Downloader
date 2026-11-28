@@ -49,7 +49,9 @@
     if (!event.isTrusted || !current || save.disabled) return;
     save.disabled = true;
     const reply = await chrome.runtime.sendMessage({ action: "saveMedia", id: current.id }).catch(() => null);
-    save.textContent = reply?.ok ? "Sent to app" : "App unavailable";
+    save.textContent = reply?.ok ? "Saved in app"
+      : reply?.status === "PendingProposal" ? "Confirm in app"
+      : reply?.status === "Rejected" ? "Request declined" : "App unavailable";
     setTimeout(() => {
       save.textContent = "Download Video";
       save.disabled = false;

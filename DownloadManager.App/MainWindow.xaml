@@ -7,7 +7,7 @@
                     OpenPaneLength="216" SelectionChanged="NavigationChanged">
         <NavigationView.PaneHeader>
             <StackPanel Orientation="Horizontal" Spacing="10" Margin="14,0,0,0">
-                <FontIcon Glyph="&#xE896;" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <Image Source="ms-appx:///Assets/StoreLogo.png" Width="24" Height="24" />
                 <TextBlock Text="Zak Downloader" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
         </NavigationView.PaneHeader>
@@ -31,14 +31,20 @@
             <CommandBar Grid.Row="1" HorizontalAlignment="Stretch" DefaultLabelPosition="Right"
                         Background="Transparent">
                 <AppBarButton Icon="Add" Label="Add URL" Click="AddClicked" />
+                <AppBarButton Icon="Add" Label="Batch Download" Click="BatchClicked" />
                 <AppBarSeparator />
                 <AppBarButton Icon="Play" Label="Resume" Command="{Binding ResumeCommand}" />
                 <AppBarButton Icon="Pause" Label="Pause" Command="{Binding PauseCommand}" />
                 <AppBarButton Icon="Stop" Label="Pause All" Command="{Binding PauseAllCommand}" />
                 <AppBarButton Icon="Delete" Label="Delete" Click="DeleteClicked" />
+                <AppBarButton Icon="List" Label="Queues" Click="QueuesClicked" />
                 <AppBarButton Icon="Setting" Label="Settings" Click="SettingsClicked" />
             </CommandBar>
-            <InfoBar x:Name="Notice" Grid.Row="2" Severity="Error" />
+            <StackPanel Grid.Row="2" Spacing="4">
+                <InfoBar x:Name="Notice" Severity="Error" />
+                <InfoBar x:Name="RefreshNotice" Severity="Informational" IsClosable="False" />
+                <InfoBar x:Name="ClipboardNotice" Severity="Informational" />
+            </StackPanel>
             <Border Grid.Row="3" BorderThickness="1" CornerRadius="10"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
@@ -78,7 +84,7 @@
                                 </ListView.ItemContainerStyle>
                                 <ListView.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid ColumnSpacing="12" ColumnDefinitions="2*,80,88,*,84,76,134">
+                                        <Grid RightTapped="DownloadRightTapped" ColumnSpacing="12" ColumnDefinitions="2*,80,88,*,84,76,134">
                                             <Grid ColumnDefinitions="20,*" ColumnSpacing="9" VerticalAlignment="Center">
                                                 <FontIcon Glyph="{Binding Glyph}" FontSize="16"
                                                           Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />

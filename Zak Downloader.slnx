@@ -12,6 +12,7 @@
     <Deploy />
   </Project>
   <Project Path="DownloadManager.NativeHost/DownloadManager.NativeHost.csproj" />
+  <Project Path="DownloadManager.Tests/DownloadManager.Tests.csproj" />
   <Folder Name="/BrowserExtension/">
     <File Path="BrowserExtension/manifest.json" />
     <File Path="BrowserExtension/background.js" />

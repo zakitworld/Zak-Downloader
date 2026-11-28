@@ -8,6 +8,10 @@ const maxCandidates = 15;
 const pendingUpdates = new Map();
 const requestHeadersById = new Map();
 const pendingDownloads = new Set();
+const takeoverPrefix = "takeover:";
+const declinedPrefix = "declined-takeover:";
+const takeoverAlarm = "reconcile-takeovers";
+const takeoverLifetime = 120_000;
 
 function address(value) {
   try {
@@ -28,27 +32,54 @@ function filename(value) {
   return value?.split(/[\\/]/).pop() || null;
 }
 
+function downloadName(item, url) {
+  const name = filename(item.filename);
+  if (name) return name;
+  try { return decodeURIComponent(url.pathname.split("/").pop() || "") || null; }
+  catch { return null; }
+}
+
 function extension(value) {
   return /\.([a-z0-9]+)$/i.exec(value || "")?.[1].toLowerCase();
 }
 
-async function handoff(url, name, referrer, tabId, firstParty = referrer, adaptive = false) {
+async function sendDownload(message, takeover = null) {
+  const requestId = takeover?.requestId ?? crypto.randomUUID();
+  const reply = await askHost({
+    action: "download",
+    requestId,
+    expiresUtc: new Date(takeover?.expires ?? Date.now() + takeoverLifetime).toISOString(),
+    isAutomaticTakeover: takeover !== null,
+    totalBytes: takeover?.totalBytes,
+    ...message
+  });
+  if (takeover || reply?.status) return reply;
+  const status = await askHost({ action: "takeoverStatus", requestId });
+  return status?.status ? status : reply;
+}
+
+async function handoff(url, name, referrer, tabId, firstParty = referrer, adaptive = false, takeover = null, mediaPage = false) {
   const parsed = address(url);
   if (!parsed) return { ok: false, error: "This item has no HTTP download URL." };
   const reference = address(referrer);
   let cookies;
   // Keep browser cookies scoped to first-party requests and the matching browser store.
-  if (!firstParty || address(firstParty)?.origin === parsed.origin) {
-    const stores = tabId == null ? [] : await chrome.cookies.getAllCookieStores();
+  if (tabId != null && address(firstParty)?.origin === parsed.origin) {
+    const stores = await chrome.cookies.getAllCookieStores();
     const storeId = stores.find(store => store.tabIds.includes(tabId))?.id;
-    const matches = await chrome.cookies.getAll({ url: parsed.href, ...(storeId && { storeId }) });
-    cookies = matches.filter(cookie => !cookie.partitionKey)
-      .map(cookie => cookie.name + "=" + cookie.value).join("; ");
+    if (storeId != null) {
+      const matches = await chrome.cookies.getAll({ url: parsed.href, storeId });
+      cookies = matches.filter(cookie => !cookie.partitionKey)
+        .map(cookie => cookie.name + "=" + cookie.value).join("; ");
+    }
   }
-  return askHost({
-    action: "download", url: parsed.href, fileName: name, referer: reference?.href,
-    userAgent: navigator.userAgent, cookies, adaptive
-  });
+  const message = {
+    url: parsed.href, fileName: name,
+    referer: reference?.origin === parsed.origin ? reference.href : reference && reference.origin + "/",
+    userAgent: navigator.userAgent, cookies, adaptive, mediaPage
+  };
+  try { return await sendDownload(message, takeover); }
+  finally { delete message.cookies; cookies = undefined; }
 }
 
 chrome.downloads.onCreated.addListener(item => {
@@ -56,6 +87,8 @@ chrome.downloads.onCreated.addListener(item => {
 });
 
 chrome.downloads.onChanged.addListener(change => {
+  if (change.state?.current && change.state.current !== "in_progress")
+    void chrome.storage.session.remove(declinedPrefix + change.id).catch(() => {});
   if (!change.filename?.current && !change.finalUrl?.current) return;
   void chrome.downloads.search({ id: change.id }).then(([item]) => {
     if (item) return intercept(item);
@@ -74,23 +107,74 @@ async function intercept(item) {
   if (!config.enabled || !extensions.has(ext) || pendingDownloads.has(item.id)) return;
 
   pendingDownloads.add(item.id);
-  let paused = false;
-  let canceled = false;
   try {
-    await chrome.downloads.pause(item.id);
-    paused = true;
-    const referrer = item.referrer || (original?.origin !== resolved.origin ? original?.href : undefined);
-    const reply = await handoff(resolved.href, filename(item.filename), referrer);
-    if (reply?.ok) {
-      await chrome.downloads.cancel(item.id);
-      canceled = true;
-      await chrome.downloads.erase({ id: item.id });
+    const declinedKey = declinedPrefix + item.id;
+    if ((await chrome.storage.session.get(declinedKey))[declinedKey]) return;
+    const existing = await activeTakeovers();
+    if (existing.some(request => request.browserDownloadId === item.id)) return;
+    const takeover = {
+      requestId: crypto.randomUUID(), browserDownloadId: item.id, expires: Date.now() + takeoverLifetime,
+      totalBytes: Number.isSafeInteger(item.totalBytes) && item.totalBytes > 0 ? item.totalBytes : undefined
+    };
+    // Schedule recovery and persist ownership before pausing the browser item.
+    if (!await chrome.alarms.get(takeoverAlarm))
+      await chrome.alarms.create(takeoverAlarm, { periodInMinutes: 0.5 });
+    const key = takeoverPrefix + takeover.requestId;
+    await chrome.storage.session.set({ [key]: takeover });
+    try {
+      await chrome.downloads.pause(item.id);
+    } catch {
+      // Recovery inspects the browser item if the pause outcome is uncertain.
+      await reconcileTakeover(takeover, { status: "Rejected" });
+      return;
     }
+    const referrer = item.referrer || (original?.origin !== resolved.origin ? original?.href : undefined);
+    const reply = await handoff(resolved.href, downloadName(item, resolved), referrer, undefined, referrer, false, takeover)
+      .catch(() => null);
+    await reconcileTakeover(takeover, reply);
   } finally {
-    if (paused && !canceled) await chrome.downloads.resume(item.id).catch(() => {});
     pendingDownloads.delete(item.id);
   }
 }
+
+async function activeTakeovers() {
+  const session = await chrome.storage.session.get(null);
+  return Object.entries(session).filter(([key]) => key.startsWith(takeoverPrefix)).map(([, value]) => value);
+}
+
+async function reconcileTakeover(takeover, reply) {
+  const { requestId, browserDownloadId, expires } = takeover;
+  if (!["Accepted", "Rejected"].includes(reply?.status))
+    reply = await askHost({ action: "takeoverStatus", requestId });
+  if (reply?.status === "Unknown")
+    reply = await askHost({ action: "rejectTakeover", requestId });
+  if (!["Accepted", "Rejected"].includes(reply?.status)) {
+    if (Date.now() < expires) return;
+    reply = await askHost({ action: "rejectTakeover", requestId });
+    if (reply?.status === "PendingProposal") return;
+  }
+
+  const [item] = await chrome.downloads.search({ id: browserDownloadId });
+  if (reply?.status === "Accepted") {
+    if (item?.state === "in_progress") await chrome.downloads.cancel(browserDownloadId);
+    if (item && item.state !== "complete") await chrome.downloads.erase({ id: browserDownloadId });
+  } else if (item?.state === "in_progress") {
+    await chrome.storage.session.set({ [declinedPrefix + browserDownloadId]: true });
+    if (item.paused) await chrome.downloads.resume(browserDownloadId);
+  }
+  await chrome.storage.session.remove(takeoverPrefix + requestId);
+}
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name !== takeoverAlarm) return;
+  void activeTakeovers().then(requests => Promise.allSettled(requests.map(async request => {
+    const id = request.browserDownloadId;
+    if (pendingDownloads.has(id)) return;
+    pendingDownloads.add(id);
+    try { await reconcileTakeover(request); }
+    finally { pendingDownloads.delete(id); }
+  }))).catch(() => {});
+});
 
 function key(tabId) {
   return "media:" + tabId;
@@ -98,8 +182,18 @@ function key(tabId) {
 
 async function candidates(tabId) {
   const name = key(tabId);
-  return (await chrome.storage.session.get(name))[name] || [];
+  const entries = (await chrome.storage.session.get(name))[name] || [];
+  return entries.map(({ exact, cookies, authorization, ...candidate }) => candidate);
 }
+
+// Older workers kept replayable headers on media candidates. Remove those rows on upgrade.
+void chrome.storage.session.get(null).then(async session => {
+  const legacy = Object.entries(session).filter(([name, entries]) => name.startsWith("media:") &&
+    Array.isArray(entries) && entries.some(entry => Object.hasOwn(entry, "exact")));
+  for (const [name] of legacy)
+    await updateCandidates(Number(name.slice(6)), async () =>
+      chrome.storage.session.set({ [name]: await candidates(Number(name.slice(6))) }));
+}).catch(() => {});
 
 function updateCandidates(tabId, operation) {
   const update = (pendingUpdates.get(tabId) || Promise.resolve()).catch(() => {}).then(operation);
@@ -127,19 +221,12 @@ chrome.webRequest.onSendHeaders.addListener(details => {
   if (details.tabId < 0) return;
   const url = address(details.url);
   if (!url) return;
-  const adaptive = /\.(m3u8|mpd)$/i.test(url.pathname);
-  const sent = new Map(details.requestHeaders?.map(field => [field.name.toLowerCase(), field.value]));
+  const referer = details.requestHeaders?.find(field => field.name.toLowerCase() === "referer")?.value;
   if (requestHeadersById.size >= 256)
     requestHeadersById.delete(requestHeadersById.keys().next().value);
   requestHeadersById.set(details.requestId, {
     url: url.href,
-    referer: sent.get("referer"),
-    exact: adaptive ? {
-      referer: sent.get("referer"),
-      origin: sent.get("origin"),
-      userAgent: sent.get("user-agent"),
-      cookies: sent.get("cookie")
-    } : null
+    referer
   });
 }, mediaRequestFilter, ["requestHeaders", "extraHeaders"]);
 
@@ -182,7 +269,7 @@ async function detectMedia(details, request) {
     const previous = entries.find(entry => entry.url === parsed.href);
     const item = {
       id: previous?.id || crypto.randomUUID(), url: parsed.href, page: tab.url, title,
-      referer: request?.referer, exact: playlist ? request?.exact : null,
+      referer: request?.referer,
       name: filename(parsed.pathname) || (playlist ? "Stream manifest" : "Media"),
       kind: playlist ? "Manifest" : mime.startsWith("audio/") ? "Audio" : "Video"
     };
@@ -198,6 +285,11 @@ async function processMessage(message, sender) {
   if (!Number.isInteger(tabId)) return { ok: false };
   const tab = await chrome.tabs.get(tabId);
   if (tab.incognito) return { ok: false };
+  if (message.action === "sendPage" && !sender.tab) {
+    const page = address(tab.url);
+    if (!page || !tab.active) return { ok: false, error: "Select an active HTTP or HTTPS page." };
+    return handoff(page.href, null, null, tab.id, page.href, false, null, true);
+  }
   const entries = (await candidates(tabId)).filter(entry => entry.page === tab.url);
 
   if (message.action === "mediaList")
@@ -206,13 +298,7 @@ async function processMessage(message, sender) {
 
   const entry = entries.find(item => item.id === message.id);
   if (!entry) return { ok: false, error: "This media is no longer available on the current page." };
-  if (entry.kind === "Manifest") {
-    if (entry.exact) return askHost({
-      action: "download", url: entry.url, fileName: entry.name, adaptive: true, ...entry.exact
-    });
-    return handoff(entry.url, entry.name, entry.referer, tabId, entry.page, true);
-  }
-  return handoff(entry.url, entry.name, entry.referer, tabId, entry.page);
+  return handoff(entry.url, entry.name, entry.referer, tabId, entry.page, entry.kind === "Manifest");
 }
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {

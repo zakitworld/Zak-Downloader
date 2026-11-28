@@ -5,6 +5,7 @@
     <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <Platforms>x64;ARM64;x86</Platforms>
     <PlatformTarget Condition="'$(Platform)' == 'AnyCPU'">x64</PlatformTarget>
     <RuntimeIdentifier>win-$(PlatformTarget.ToLowerInvariant())</RuntimeIdentifier>
@@ -22,7 +23,9 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <ProjectReference Include="..\DownloadManager.Core\DownloadManager.Core.csproj" />
     <Content Include="Assets\*.png" />
+    <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Tools\ffmpeg.exe" Condition="Exists('Assets\Tools\ffmpeg.exe')" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\Tools\yt-dlp.exe" Condition="Exists('Assets\Tools\yt-dlp.exe')" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.0" />
 
     <Manifest Include="$(ApplicationManifest)" />

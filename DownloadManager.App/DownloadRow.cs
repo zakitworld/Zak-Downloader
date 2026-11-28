@@ -6,15 +6,26 @@ namespace DownloadManager.App;
 public sealed class DownloadRow(DownloadProgress progress) : ObservableObject
 {
     private DownloadProgress current = progress;
+    internal DownloadState State => current.State;
     public Guid Id => current.State.Id;
     public string FileName => Path.GetFileName(current.State.Path);
     public string FilePath => current.State.Path;
     public string Url => current.State.Url.AbsoluteUri;
     public DownloadStatus Status => current.State.Status;
     public bool IsActive => Status is DownloadStatus.Downloading or DownloadStatus.Merging;
-    private double? DisplayPercent => Status == DownloadStatus.Merging ? current.PhasePercent : current.State.Percent;
-    public string StatusText => Status == DownloadStatus.Finalizing ? "Finishing" : Status.ToString();
+    private double? DisplayPercent => Status == DownloadStatus.Merging || current.State.Media is not null &&
+        Status == DownloadStatus.Downloading ? current.PhasePercent : current.State.Percent;
+    public string StatusText => Status switch
+    {
+        DownloadStatus.Finalizing => "Finishing",
+        DownloadStatus.LinkExpired => "Link expired",
+        DownloadStatus.Superseded => "Replaced",
+        _ => Status.ToString()
+    };
     public string Error => current.State.Error ?? "";
+    public string TechnicalDetails => current.State.TechnicalDetails ?? "";
+    public Microsoft.UI.Xaml.Visibility TechnicalDetailsVisibility => string.IsNullOrEmpty(TechnicalDetails)
+        ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
     public double Percent => DisplayPercent ?? 0;
     public bool IsIndeterminate => IsActive && DisplayPercent is null;
     public string ProgressText => Status == DownloadStatus.Downloading && current.State.Adaptive is { } media

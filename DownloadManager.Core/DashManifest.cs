@@ -58,12 +58,12 @@ internal static class DashManifest
             token =>
             {
                 token.ThrowIfCancellationRequested();
-                return Task.FromResult(new MediaPlan(Build(track, duration, token),
-                    track.Kind == "video" && audio is not null ? Build(audio, duration, token) : null));
+                return Task.FromResult(new MediaPlan(Build(track, url, duration, token),
+                    track.Kind == "video" && audio is not null ? Build(audio, url, duration, token) : null));
             })).ToArray();
     }
 
-    private static MediaTrack Build(Representation track, double duration, CancellationToken token)
+    private static MediaTrack Build(Representation track, Uri manifestUrl, double duration, CancellationToken token)
     {
         var scopes = track.Scope.Reverse().ToArray();
         var kind = scopes.SelectMany(item => item.Elements())
@@ -160,7 +160,7 @@ internal static class DashManifest
             if (parts.Count == initializationCount)
                 throw new InvalidDataException("The DASH template produced no media segments.");
         }
-        return new MediaTrack(parts.ToArray(), duration);
+        return new MediaTrack(parts.ToArray(), duration, manifestUrl);
     }
 
     private static long DivideUp(long value, long divisor) => value / divisor + (value % divisor == 0 ? 0 : 1);

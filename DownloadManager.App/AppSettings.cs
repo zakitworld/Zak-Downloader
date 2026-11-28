@@ -27,6 +27,24 @@ public sealed class AppSettings
         set => values[nameof(GlobalLimit)] = value;
     }
 
+    public bool MonitorClipboard
+    {
+        get => values.TryGetValue(nameof(MonitorClipboard), out var value) && value is true;
+        set => values[nameof(MonitorClipboard)] = value;
+    }
+
+    public bool AllowUncPaths
+    {
+        get => values.TryGetValue(nameof(AllowUncPaths), out var value) && value is true;
+        set => values[nameof(AllowUncPaths)] = value;
+    }
+
+    public bool AllowDirectoryReparsePoints
+    {
+        get => values.TryGetValue(nameof(AllowDirectoryReparsePoints), out var value) && value is true;
+        set => values[nameof(AllowDirectoryReparsePoints)] = value;
+    }
+
     public bool StartBrowserDownloads
     {
         get => values.TryGetValue(nameof(StartBrowserDownloads), out var value) && value is true;
@@ -49,6 +67,26 @@ public sealed class AppSettings
     {
         get => values.TryGetValue(nameof(FfmpegPath), out var value) && value is string path ? path : "";
         set => values[nameof(FfmpegPath)] = value;
+    }
+
+    public string YtDlpPath
+    {
+        get => values.TryGetValue(nameof(YtDlpPath), out var value) && value is string path ? path : "";
+        set => values[nameof(YtDlpPath)] = value;
+    }
+
+    public DownloadManager.Core.YtDlpBrowserCookies YtDlpCookies
+    {
+        get => values.TryGetValue(nameof(YtDlpCookies), out var value) && value is int option &&
+            Enum.IsDefined((DownloadManager.Core.YtDlpBrowserCookies)option)
+                ? (DownloadManager.Core.YtDlpBrowserCookies)option : DownloadManager.Core.YtDlpBrowserCookies.None;
+        set => values[nameof(YtDlpCookies)] = (int)value;
+    }
+
+    public bool DeleteArchivesAfterExtraction
+    {
+        get => values.TryGetValue(nameof(DeleteArchivesAfterExtraction), out var value) && value is true;
+        set => values[nameof(DeleteArchivesAfterExtraction)] = value;
     }
 }
 

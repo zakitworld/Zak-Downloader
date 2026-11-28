@@ -15,7 +15,7 @@ internal sealed record MediaRange(long Start, long End);
 internal sealed record MediaKey(Uri Url, Uri Playlist, int Generation);
 internal sealed record MediaPart(Uri Url, string Extension, MediaRange? Range = null, MediaKey? Key = null,
     byte[]? Iv = null);
-internal sealed record MediaTrack(MediaPart[] Parts, double Duration);
+internal sealed record MediaTrack(MediaPart[] Parts, double Duration, Uri? ManifestUrl = null);
 internal sealed record MediaPlan(MediaTrack Primary, MediaTrack? Audio = null);
 internal sealed record MediaChoice(StreamQuality Quality, Func<CancellationToken, Task<MediaPlan>> Resolve);
 

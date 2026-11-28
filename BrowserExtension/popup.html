@@ -7,7 +7,10 @@
   <script src="popup.js" defer></script>
 </head>
 <body>
-  <header><h1>Zak Downloader</h1><span id="status" role="status">Checking app…</span></header>
+  <header>
+    <h1><img src="icons/icon-48.png" width="24" height="24" alt="">Zak Downloader</h1>
+    <span id="status" role="status">Checking app…</span>
+  </header>
   <section class="settings" aria-label="Interception settings">
     <label class="switch"><span>Intercept browser downloads</span><input id="enabled" type="checkbox" role="switch"></label>
     <label for="extensions">File extensions</label>
@@ -15,6 +18,7 @@
   </section>
   <section aria-labelledby="media-heading">
     <h2 id="media-heading">Media on this tab</h2>
+    <button id="send-page" type="button">Send Page to Zak Downloader</button>
     <ul id="media"><li>Looking for media…</li></ul>
   </section>
   <p id="feedback" role="status" hidden></p>
