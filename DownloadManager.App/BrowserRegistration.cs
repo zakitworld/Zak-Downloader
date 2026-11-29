@@ -31,7 +31,12 @@ internal static class BrowserRegistration
             allowed_origins = ids.Select(id => $"chrome-extension://{id}/").ToArray()
         }, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(manifest, data);
-        File.WriteAllText(Path.Combine(directory, "app-id.txt"), Package.Current.Id.FamilyName + "!App");
+#if ZAK_XCOPY
+        var application = "exe:" + (Environment.ProcessPath ?? throw new IOException("Could not locate Zak Downloader."));
+#else
+        var application = Package.Current.Id.FamilyName + "!App";
+#endif
+        File.WriteAllText(Path.Combine(directory, "app-id.txt"), application);
 
         foreach (var browser in new[] { @"Google\Chrome", @"Microsoft\Edge", @"BraveSoftware\Brave-Browser" })
         {

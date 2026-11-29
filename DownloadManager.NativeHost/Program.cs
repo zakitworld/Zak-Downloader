@@ -88,6 +88,18 @@ static BrowserReply Failure(IpcDiagnostic code, string message) => new(false, me
 static void LaunchDesktop()
 {
     var appId = File.ReadAllText(Path.Combine(BrowserProtocol.RegistrationFolder, "app-id.txt")).Trim();
+    if (appId.StartsWith("exe:", StringComparison.Ordinal))
+    {
+        var executable = appId[4..];
+        if (!Path.IsPathFullyQualified(executable) || !File.Exists(executable) ||
+            !Path.GetFileName(executable).Equals("DownloadManager.App.exe", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The registered Zak Downloader executable could not be found.");
+        using var desktop = Process.Start(new ProcessStartInfo(executable)
+        {
+            WorkingDirectory = Path.GetDirectoryName(executable)!
+        });
+        return;
+    }
     if (!Regex.IsMatch(appId, @"^[a-zA-Z0-9._-]+![a-zA-Z0-9._-]+$"))
         throw new InvalidDataException("Invalid application ID.");
     using var process = Process.Start(new ProcessStartInfo

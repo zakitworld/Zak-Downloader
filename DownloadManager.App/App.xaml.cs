@@ -3,7 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using Microsoft.Windows.AppNotifications;
-using Windows.Storage;
 
 namespace DownloadManager.App;
 
@@ -24,7 +23,7 @@ public partial class App : Application
             return;
         }
 
-        var folder = ApplicationData.Current.LocalFolder.Path;
+        var folder = AppDataFolder.GetOrCreate();
         services = new ServiceCollection()
             .AddSingleton(_ => new HttpClient(new SocketsHttpHandler
             {

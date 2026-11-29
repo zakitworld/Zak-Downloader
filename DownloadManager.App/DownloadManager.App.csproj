@@ -6,6 +6,7 @@
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Company>ZAK I.T. WORLD</Company>
     <Platforms>x64;ARM64;x86</Platforms>
     <PlatformTarget Condition="'$(Platform)' == 'AnyCPU'">x64</PlatformTarget>
     <RuntimeIdentifier>win-$(PlatformTarget.ToLowerInvariant())</RuntimeIdentifier>
@@ -16,19 +17,33 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(ZakXcopy)' == 'true'">
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <AppxGeneratePriEnabled>true</AppxGeneratePriEnabled>
+    <DefineConstants>$(DefineConstants);ZAK_XCOPY</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260529003" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.8249" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="8.0.1" />
     <ProjectReference Include="..\DownloadManager.Core\DownloadManager.Core.csproj" />
-    <Content Include="Assets\*.png" />
+    <Content Include="Assets\*.png" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\AppIcon.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Tools\ffmpeg.exe" Condition="Exists('Assets\Tools\ffmpeg.exe')" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\Tools\yt-dlp.exe" Condition="Exists('Assets\Tools\yt-dlp.exe')" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="H.NotifyIcon.WinUI" Version="2.3.0" />
 
     <Manifest Include="$(ApplicationManifest)" />
-    <ProjectCapability Include="Msix" />
+    <ProjectCapability Include="Msix" Condition="'$(ZakXcopy)' != 'true'" />
   </ItemGroup>
+  <Target Name="CopyPublishedXcopyResources" AfterTargets="Publish" Condition="'$(ZakXcopy)' == 'true'">
+    <ItemGroup>
+      <XcopyResource Include="$(TargetDir)*.xbf" />
+      <XcopyResource Include="$(TargetDir)resources.pri" Condition="Exists('$(TargetDir)resources.pri')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(XcopyResource)" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

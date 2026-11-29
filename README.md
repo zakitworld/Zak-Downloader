@@ -22,6 +22,17 @@ dotnet build "Zak Downloader.slnx" -p:Platform=x64 -p:GenerateAppxPackageOnBuild
 
 The package appears under `DownloadManager.App/AppPackages/`. The project generates an unsigned package by default. Sign it with a certificate trusted by the destination machine before installing it.
 
+## Share a self-contained Windows build
+
+Publish each executable for Windows 11 x64:
+
+```powershell
+dotnet publish DownloadManager.App/DownloadManager.App.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:ZakXcopy=true -o "artifacts/Zak-Downloader-x64/Zak Downloader"
+dotnet publish DownloadManager.NativeHost/DownloadManager.NativeHost.csproj -c Release -r win-x64 --self-contained true -o "artifacts/Zak-Downloader-x64/Zak Downloader/BrowserNativeHost"
+```
+
+Copy `BrowserExtension` into the published folder if you want to include optional browser integration. Zip the entire **Zak Downloader** folder. Recipients should extract it to a permanent location and run `DownloadManager.App.exe` from that folder. Keep its DLLs, resources, and subfolders together. This build bundles .NET and the Windows App SDK. It stores desktop settings and download history under `%LOCALAPPDATA%\ZakDownloader\Desktop`.
+
 ## Download files and media
 
 - Select **Add URL**, paste an HTTP or HTTPS link, and choose **Start now** or **Add to queue**. The engine uses parallel ranges where supported and falls back to a single stream. SQLite checkpoints preserve resumable progress across app restarts.
